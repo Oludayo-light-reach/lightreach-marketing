@@ -87,11 +87,19 @@ export default function AdminCalendarPage() {
     <div className="mx-auto w-full space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
-          Content calendar
+          Activity calendar
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          Monthly view of scheduled content. Chips are colored by platform;
-          multiple posts per day stack vertically.
+          Monthly view of published posts in the system (actual content records).
+          Chips are colored by platform; multiple posts per day stack vertically.
+          For forward planning and reminders, use{" "}
+          <a
+            href="/admin/content-planner"
+            className="text-sky-400 hover:text-sky-300"
+          >
+            Content planner
+          </a>
+          .
         </p>
       </div>
 

@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/content-reminders",
+      "schedule": "0 14 * * *"
+    }
+  ]
+}

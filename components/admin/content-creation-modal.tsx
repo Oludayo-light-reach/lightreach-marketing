@@ -1,6 +1,7 @@
 "use client";
 
 import type { ContentRow, UserOption } from "@/app/admin/content/content-types";
+import { PatternLibraryBrowser } from "@/components/admin/pattern-library-browser";
 import {
   DateFieldModal,
   defaultLocalDatetimeString,
@@ -10,13 +11,23 @@ import {
   CONTENT_CSV_TEMPLATE_HEADERS,
   csvRowToContentBody,
 } from "@/lib/content-csv";
+import {
+  applyLrFormatEntryToContentFields,
+  applyLrPatternToContentFields,
+  getLrFormatEntryBySlug,
+  getPatternBySlug,
+  patternApplyToDraftPatch,
+  type LrContentDraftPatch,
+} from "@/lib/pattern-library";
 import { PLATFORMS } from "@/lib/platforms";
 import Papa from "papaparse";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 const PRIMARY_JOBS = [
   "Explain",
+  "Reframe",
   "Prove",
   "Convert",
   "Invite",
@@ -93,7 +104,7 @@ function humanizeEnum(s: string): string {
   return s.replace(/_/g, " ");
 }
 
-type CreateMode = "choose" | "manual" | "spreadsheet";
+type CreateMode = "choose" | "manual" | "spreadsheet" | "paste_link";
 
 export type ContentCreationModalProps = {
   open: boolean;
@@ -102,6 +113,10 @@ export type ContentCreationModalProps = {
   users: UserOption[];
   onClose: () => void;
   onSaved: () => void | Promise<void>;
+  /** Deep link from Pattern library — applied once when starting a new manual draft. */
+  initialPatternSlug?: string | null;
+  initialFormatSlug?: string | null;
+  onInitialApplyConsumed?: () => void;
 };
 
 function defaultForm(userId: string) {
@@ -143,6 +158,9 @@ export function ContentCreationModal({
   users,
   onClose,
   onSaved,
+  initialPatternSlug = null,
+  initialFormatSlug = null,
+  onInitialApplyConsumed,
 }: ContentCreationModalProps) {
   const [createMode, setCreateMode] = useState<CreateMode>("choose");
   const [bulkUserId, setBulkUserId] = useState("");
@@ -152,11 +170,94 @@ export function ContentCreationModal({
   const [spreadsheetFileName, setSpreadsheetFileName] = useState("");
   const [bulkImporting, setBulkImporting] = useState(false);
   const [bulkMessage, setBulkMessage] = useState<string | null>(null);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [pasteLinkFetching, setPasteLinkFetching] = useState(false);
   const [saveSubmitting, setSaveSubmitting] = useState(false);
   const [form, setForm] = useState(() => defaultForm(""));
+  const initialApplyKeyRef = useRef<string | null>(null);
+
+  const applyPatchToForm = useCallback(
+    (patch: LrContentDraftPatch, showToast = true) => {
+      setForm((f) => ({
+        ...f,
+        ...(patch.primary_job !== undefined
+          ? { primary_job: patch.primary_job }
+          : {}),
+        ...(patch.primary_format_mechanic !== undefined
+          ? { primary_format_mechanic: patch.primary_format_mechanic }
+          : {}),
+        ...(patch.secondary_format_mechanics !== undefined
+          ? { secondary_format_mechanics: patch.secondary_format_mechanics }
+          : {}),
+        ...(patch.attention_hook !== undefined
+          ? { attention_hook: patch.attention_hook }
+          : {}),
+        ...(patch.pattern_notes !== undefined
+          ? { pattern_notes: patch.pattern_notes }
+          : {}),
+        ...(patch.outcome_driver !== undefined
+          ? { outcome_driver: patch.outcome_driver }
+          : {}),
+        ...(patch.interaction_mode !== undefined
+          ? { interaction_mode: patch.interaction_mode }
+          : {}),
+        ...(patch.evidenceModes !== undefined
+          ? { evidenceModes: [...patch.evidenceModes] }
+          : {}),
+      }));
+      if (showToast) toast.success("Applied to draft");
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) initialApplyKeyRef.current = null;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !creating) return;
+    if (initialPatternSlug || initialFormatSlug) {
+      setCreateMode("manual");
+    }
+  }, [open, creating, initialPatternSlug, initialFormatSlug]);
+
+  useEffect(() => {
+    if (!open || !creating || createMode !== "manual") return;
+    const key = `${initialPatternSlug ?? ""}|${initialFormatSlug ?? ""}`;
+    if (key === "|") return;
+    if (initialApplyKeyRef.current === key) return;
+    initialApplyKeyRef.current = key;
+
+    if (initialPatternSlug) {
+      const p = getPatternBySlug(initialPatternSlug);
+      if (p) {
+        applyPatchToForm(
+          patternApplyToDraftPatch(applyLrPatternToContentFields(p)),
+          false,
+        );
+      }
+    } else if (initialFormatSlug) {
+      const fmt = getLrFormatEntryBySlug(initialFormatSlug);
+      if (fmt) {
+        applyPatchToForm(applyLrFormatEntryToContentFields(fmt), false);
+      }
+    }
+    onInitialApplyConsumed?.();
+  }, [
+    open,
+    creating,
+    createMode,
+    initialPatternSlug,
+    initialFormatSlug,
+    onInitialApplyConsumed,
+    applyPatchToForm,
+  ]);
+
+  useEffect(() => {
+    if (!open) {
+      setLinkUrl("");
+      return;
+    }
     if (editing) {
       setForm({
         userId: editing.userId,
@@ -323,6 +424,75 @@ export function ContentCreationModal({
     }
   }
 
+  async function applyFetchedLink() {
+    const raw = linkUrl.trim();
+    if (!form.userId) {
+      toast.error("Select a user first.");
+      return;
+    }
+    if (!raw) {
+      toast.error("Paste a post URL.");
+      return;
+    }
+    setPasteLinkFetching(true);
+    try {
+      const res = await fetch("/api/content/fetch-from-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: raw }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not fetch this URL");
+
+      const p = data.preview as {
+        url: string;
+        platform: string;
+        externalId?: string;
+        text: string;
+        date?: string;
+        media_url?: string;
+        impressions: number;
+        likes: number;
+        replies: number;
+        reposts: number;
+        saves: number;
+        followerGain: number;
+        metricsEstimated?: boolean;
+      };
+
+      flushSync(() => {
+        setForm((f) => ({
+          ...f,
+          userId: form.userId,
+          platform: p.platform,
+          text: p.text,
+          url: p.url,
+          externalId: p.externalId ?? "",
+          media_url: p.media_url ?? "",
+          impressions: String(p.impressions ?? 0),
+          likes: String(p.likes ?? 0),
+          replies: String(p.replies ?? 0),
+          reposts: String(p.reposts ?? 0),
+          saves: String(p.saves ?? 0),
+          followerGain: String(p.followerGain ?? 0),
+          date: p.date
+            ? toLocalDatetimeInputValue(p.date)
+            : defaultLocalDatetimeString(),
+        }));
+      });
+      setCreateMode("manual");
+      toast.success(
+        p.metricsEstimated === false
+          ? "Loaded from link with engagement counts (scraping/API) — review and save."
+          : "Loaded from link.",
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Fetch failed");
+    } finally {
+      setPasteLinkFetching(false);
+    }
+  }
+
   async function save() {
     const trim = (s: string) => s.trim();
     const primaryJobsSet = new Set<string>(PRIMARY_JOBS);
@@ -439,7 +609,7 @@ export function ContentCreationModal({
   }
 
   function handleClose() {
-    if (saveSubmitting || bulkImporting) return;
+    if (saveSubmitting || bulkImporting || pasteLinkFetching) return;
     onClose();
   }
 
@@ -449,7 +619,11 @@ export function ContentCreationModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div
         className={`flex h-[min(90vh,52rem)] w-full flex-col rounded-xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl ${
-          creating && createMode === "spreadsheet" ? "max-w-4xl" : "max-w-2xl"
+          creating && createMode === "spreadsheet"
+            ? "max-w-4xl"
+            : creating && createMode === "choose"
+              ? "max-w-3xl"
+              : "max-w-2xl"
         }`}
       >
         <h2 className="shrink-0 text-lg font-semibold text-zinc-50">
@@ -457,9 +631,11 @@ export function ContentCreationModal({
             ? "Edit content"
             : createMode === "choose"
               ? "Add content"
-              : createMode === "spreadsheet"
-                ? "Import from spreadsheet"
-                : "New content"}
+              : createMode === "paste_link"
+                ? "Add from link"
+                : createMode === "spreadsheet"
+                  ? "Import from spreadsheet"
+                  : "New content"}
         </h2>
         <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
@@ -468,7 +644,7 @@ export function ContentCreationModal({
                 <p className="text-sm text-zinc-400">
                   Choose how you want to add content.
                 </p>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <button
                     type="button"
                     onClick={() => setCreateMode("manual")}
@@ -479,6 +655,22 @@ export function ContentCreationModal({
                     </span>
                     <span className="mt-1 text-xs text-zinc-500">
                       Fill in the form for one post at a time.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLinkUrl("");
+                      setCreateMode("paste_link");
+                    }}
+                    className="flex flex-col items-start rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-4 text-left transition hover:border-zinc-500"
+                  >
+                    <span className="font-medium text-zinc-100">
+                      Paste link
+                    </span>
+                    <span className="mt-1 text-xs text-zinc-500">
+                      Pick a teammate, paste a post URL, and load preview text
+                      and platform. Add metrics from analytics after.
                     </span>
                   </button>
                   <button
@@ -496,6 +688,78 @@ export function ContentCreationModal({
                       Import many rows from a CSV file (export from Excel or
                       Google Sheets).
                     </span>
+                  </button>
+                </div>
+              </div>
+            )}
+            {creating && createMode === "paste_link" && (
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-400">
+                  Select who this post belongs to, paste the URL, then fetch. We
+                  load the page HTML and parse embedded stats where possible (
+                  <strong className="text-zinc-300">TikTok</strong>,{" "}
+                  <strong className="text-zinc-300">YouTube</strong>, loose
+                  patterns for X/Instagram), then merge with Reddit JSON,
+                  FxTwitter, or{" "}
+                  <code className="text-zinc-500">YOUTUBE_API_KEY</code> when
+                  needed. Some sites block servers or hide counts — fill gaps
+                  manually.
+                </p>
+                <label className="block text-xs font-medium text-zinc-500">
+                  User
+                  <select
+                    className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+                    value={form.userId}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, userId: e.target.value }))
+                    }
+                    disabled={pasteLinkFetching}
+                  >
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-medium text-zinc-500">
+                  Post URL
+                  <input
+                    type="url"
+                    className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+                    value={linkUrl}
+                    onChange={(e) => setLinkUrl(e.target.value)}
+                    placeholder="https://x.com/…/status/…"
+                    disabled={pasteLinkFetching}
+                    autoComplete="off"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={pasteLinkFetching || !linkUrl.trim()}
+                    onClick={() => void applyFetchedLink()}
+                    className="inline-flex min-w-[140px] items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+                  >
+                    {pasteLinkFetching ? (
+                      <>
+                        <span
+                          className="inline-block size-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+                          aria-hidden
+                        />
+                        Fetching…
+                      </>
+                    ) : (
+                      "Fetch & continue"
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pasteLinkFetching}
+                    onClick={() => setCreateMode("choose")}
+                    className="rounded-lg border border-zinc-600 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+                  >
+                    Back
                   </button>
                 </div>
               </div>
@@ -682,6 +946,17 @@ export function ContentCreationModal({
                 <p className="text-xs font-medium uppercase tracking-wide text-zinc-600">
                   Strategy
                 </p>
+                <details className="rounded-lg border border-zinc-800 bg-zinc-950/60">
+                  <summary className="cursor-pointer select-none px-3 py-2.5 text-xs font-medium text-sky-400 hover:text-sky-300">
+                    Pattern library — search, filter, apply to this draft
+                  </summary>
+                  <div className="max-h-[min(28rem,55vh)] overflow-y-auto border-t border-zinc-800 px-2 py-3">
+                    <PatternLibraryBrowser
+                      variant="embedded"
+                      onApplyDraft={(patch) => applyPatchToForm(patch, true)}
+                    />
+                  </div>
+                </details>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="block text-xs font-medium text-zinc-500">
                     Primary job
@@ -1006,7 +1281,7 @@ export function ContentCreationModal({
           <button
             type="button"
             onClick={handleClose}
-            disabled={saveSubmitting || bulkImporting}
+            disabled={saveSubmitting || bulkImporting || pasteLinkFetching}
             className="rounded-lg px-4 py-2 text-sm text-zinc-400 hover:text-zinc-200 disabled:opacity-40"
           >
             Cancel
