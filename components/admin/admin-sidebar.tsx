@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calendar, LayoutDashboard, Settings } from "lucide-react";
+import { Calendar, CalendarDays, Layers, LayoutDashboard, Settings } from "lucide-react";
 import { GrAnalytics } from "react-icons/gr";
 import { MdContentCut } from "react-icons/md";
 
@@ -39,8 +39,18 @@ const content: NavItem[] = [
     icon: <MdContentCut className="h-[15px] w-[15px]" />,
   },
   {
+    href: "/admin/patterns",
+    label: "Patterns",
+    icon: <Layers className="h-[15px] w-[15px]" strokeWidth={1.75} />,
+  },
+  {
+    href: "/admin/content-planner",
+    label: "Content planner",
+    icon: <CalendarDays className="h-[15px] w-[15px]" strokeWidth={1.75} />,
+  },
+  {
     href: "/admin/calendar",
-    label: "Calendar",
+    label: "Activity calendar",
     icon: <Calendar className="h-[15px] w-[15px]" strokeWidth={1.75} />,
   },
 ];

@@ -1,10 +1,12 @@
 "use client";
 
+import type { ContentApiPayload } from "@/app/Content";
 import { ConfirmDeleteModal } from "@/components/admin/confirm-delete-modal";
+import { UserDetailTabs } from "@/components/admin/user-detail-tabs";
 import { chipClassForPlatform } from "@/lib/platforms";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 type UserDetail = {
   id: string;
@@ -20,14 +22,6 @@ type UserDetail = {
   updatedAt: string;
 };
 
-type ContentSummary = {
-  id: string;
-  platform?: string;
-  date: string;
-  text: string;
-  impressions: number;
-};
-
 function formatIso(iso?: string) {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -41,7 +35,7 @@ export default function AdminUserDetailPage() {
 
   const [user, setUser] = useState<UserDetail | null>(null);
   const [contentTotal, setContentTotal] = useState(0);
-  const [recentContent, setRecentContent] = useState<ContentSummary[]>([]);
+  const [allContent, setAllContent] = useState<ContentApiPayload[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -55,7 +49,7 @@ export default function AdminUserDetailPage() {
       const [userRes, contentRes] = await Promise.all([
         fetch(`/api/users/${id}`),
         fetch(
-          `/api/content?userId=${encodeURIComponent(id)}&page=1&limit=15`,
+          `/api/content?userId=${encodeURIComponent(id)}&page=1&limit=500`,
         ),
       ]);
       const userData = await userRes.json();
@@ -69,12 +63,12 @@ export default function AdminUserDetailPage() {
         setContentTotal(
           typeof contentData.total === "number" ? contentData.total : 0,
         );
-        setRecentContent(
+        setAllContent(
           Array.isArray(contentData.content) ? contentData.content : [],
         );
       } else {
         setContentTotal(0);
-        setRecentContent([]);
+        setAllContent([]);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -91,6 +85,33 @@ export default function AdminUserDetailPage() {
   const totalFollowers = user?.followers?.length
     ? user.followers.reduce((s, f) => s + (f.count ?? 0), 0)
     : 0;
+
+  const contentInsights = useMemo(() => {
+    if (!allContent.length) {
+      return {
+        avgImpressions: 0,
+        totalImpressions: 0,
+        firstPost: null as Date | null,
+        lastPost: null as Date | null,
+      };
+    }
+    let totalImpressions = 0;
+    let first: Date | null = null;
+    let last: Date | null = null;
+    for (const c of allContent) {
+      totalImpressions += c.impressions;
+      const d = new Date(c.date);
+      if (Number.isNaN(d.getTime())) continue;
+      if (!first || d < first) first = d;
+      if (!last || d > last) last = d;
+    }
+    return {
+      avgImpressions: Math.round(totalImpressions / allContent.length),
+      totalImpressions,
+      firstPost: first,
+      lastPost: last,
+    };
+  }, [allContent]);
 
   async function confirmDelete() {
     if (!id) return;
@@ -119,7 +140,7 @@ export default function AdminUserDetailPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-8">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
@@ -132,7 +153,8 @@ export default function AdminUserDetailPage() {
             {loading ? "Loading…" : user?.name ?? "User"}
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Profile, follower inventory, and linked content.
+            Full profile, follower inventory, calendars, analytics, and linked
+            content.
           </p>
         </div>
         {user && (
@@ -199,9 +221,46 @@ export default function AdminUserDetailPage() {
                 </div>
                 <dl className="mt-6 space-y-3 border-t border-zinc-800 pt-6 text-sm">
                   <div className="flex justify-between gap-4">
-                    <dt className="text-zinc-500">Content items</dt>
+                    <dt className="text-zinc-500">Content items (total)</dt>
                     <dd className="tabular-nums text-zinc-200">
                       {contentTotal.toLocaleString()}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-zinc-500">Loaded for analytics</dt>
+                    <dd className="tabular-nums text-zinc-200">
+                      {allContent.length.toLocaleString()}
+                      <span className="ml-1 text-zinc-600">/ 500 max</span>
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-zinc-500">Impressions (loaded)</dt>
+                    <dd className="tabular-nums text-zinc-200">
+                      {contentInsights.totalImpressions.toLocaleString()}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-zinc-500">Avg impressions / post</dt>
+                    <dd className="tabular-nums text-zinc-200">
+                      {allContent.length
+                        ? contentInsights.avgImpressions.toLocaleString()
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-zinc-500">First post (loaded)</dt>
+                    <dd className="text-right text-xs text-zinc-300">
+                      {contentInsights.firstPost
+                        ? formatIso(contentInsights.firstPost.toISOString())
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-zinc-500">Latest post (loaded)</dt>
+                    <dd className="text-right text-xs text-zinc-300">
+                      {contentInsights.lastPost
+                        ? formatIso(contentInsights.lastPost.toISOString())
+                        : "—"}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4">
@@ -256,6 +315,23 @@ export default function AdminUserDetailPage() {
                       {formatIso(user.updatedAt)}
                     </dd>
                   </div>
+                  <div>
+                    <dt className="text-xs font-medium text-zinc-500">
+                      Profile age
+                    </dt>
+                    <dd className="mt-1 text-sm text-zinc-200">
+                      {(() => {
+                        const created = new Date(user.createdAt);
+                        const now = new Date();
+                        if (Number.isNaN(created.getTime())) return "—";
+                        const days = Math.floor(
+                          (now.getTime() - created.getTime()) /
+                            (24 * 60 * 60 * 1000),
+                        );
+                        return `${days.toLocaleString()} days`;
+                      })()}
+                    </dd>
+                  </div>
                   {user.avatar && (
                     <div className="sm:col-span-2">
                       <dt className="text-xs font-medium text-zinc-500">
@@ -297,6 +373,9 @@ export default function AdminUserDetailPage() {
                           <th className="px-4 py-3 font-medium">
                             Last updated
                           </th>
+                          <th className="px-4 py-3 text-right font-medium tabular-nums">
+                            % of total
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -320,6 +399,11 @@ export default function AdminUserDetailPage() {
                               <td className="px-4 py-3 text-zinc-400">
                                 {formatIso(f.lastUpdated)}
                               </td>
+                              <td className="px-4 py-3 text-right tabular-nums text-zinc-500">
+                                {totalFollowers > 0
+                                  ? `${((f.count / totalFollowers) * 100).toFixed(1)}%`
+                                  : "—"}
+                              </td>
                             </tr>
                           ))}
                       </tbody>
@@ -330,71 +414,12 @@ export default function AdminUserDetailPage() {
             </div>
           </div>
 
-          <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/40">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-400">
-                Recent content
-              </h2>
-              <Link
-                href={`/admin/content?userId=${encodeURIComponent(user.id)}`}
-                className="text-xs text-sky-400 hover:text-sky-300"
-              >
-                Open in Content →
-              </Link>
-            </div>
-            {recentContent.length === 0 ? (
-              <p className="p-4 text-sm text-zinc-500">
-                No content items for this user yet.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[32rem] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-zinc-800 text-zinc-500">
-                      <th className="px-4 py-3 font-medium">When</th>
-                      <th className="px-4 py-3 font-medium">Platform</th>
-                      <th className="px-4 py-3 font-medium">Preview</th>
-                      <th className="px-4 py-3 font-medium text-right">
-                        Impr.
-                      </th>
-                      <th className="px-4 py-3 font-medium text-right">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentContent.map((c) => (
-                      <tr
-                        key={c.id}
-                        className="border-b border-zinc-800/80 last:border-0"
-                      >
-                        <td className="whitespace-nowrap px-4 py-3 text-zinc-400">
-                          {formatIso(c.date)}
-                        </td>
-                        <td className="px-4 py-3 text-zinc-300">
-                          {c.platform ?? "—"}
-                        </td>
-                        <td className="max-w-md truncate px-4 py-3 text-zinc-400">
-                          {c.text}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums text-zinc-400">
-                          {c.impressions ?? 0}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={`/admin/content/${c.id}`}
-                            className="text-sky-400 hover:text-sky-300"
-                          >
-                            View
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <UserDetailTabs
+            userId={user.id}
+            user={user}
+            contentTotal={contentTotal}
+            allContent={allContent}
+          />
         </>
       )}
     </div>

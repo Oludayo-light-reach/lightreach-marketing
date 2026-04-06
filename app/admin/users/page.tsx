@@ -95,6 +95,7 @@ export default function AdminUsersPage() {
     try {
       const res = await fetch("/api/users");
       const data = await res.json();
+      console.log("Loaded users:", data);
       if (!res.ok) throw new Error(data.error || "Failed to load");
       setUsers(data.users);
     } catch (e) {
@@ -234,9 +235,7 @@ export default function AdminUsersPage() {
                 Content
               </th>
               <th className="px-4 py-3 font-medium">Followers</th>
-              <th className="px-4 py-3 font-medium text-right">
-                Actions
-              </th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody>

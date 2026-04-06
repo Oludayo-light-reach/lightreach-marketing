@@ -5,7 +5,7 @@ import { ConfirmDeleteModal } from "@/components/admin/confirm-delete-modal";
 import { ContentCreationModal } from "@/components/admin/content-creation-modal";
 import { PLATFORMS } from "@/lib/platforms";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -15,13 +15,14 @@ import {
   useState,
 } from "react";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 
 function humanizeEnum(s: string): string {
   return s.replace(/_/g, " ");
 }
 
 export default function AdminContentPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [items, setItems] = useState<ContentRow[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -39,6 +40,12 @@ export default function AdminContentPage() {
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ContentRow | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [pendingPatternSlug, setPendingPatternSlug] = useState<string | null>(
+    null,
+  );
+  const [pendingFormatSlug, setPendingFormatSlug] = useState<string | null>(
+    null,
+  );
 
   const loadUsers = useCallback(async () => {
     const res = await fetch("/api/users");
@@ -78,9 +85,12 @@ export default function AdminContentPage() {
       }
       const res = await fetch(`/api/content?${params.toString()}`);
       const data = await res.json();
+
       if (!res.ok) throw new Error(data.error || "Failed to load");
       setItems(data.content);
-      setTotal(typeof data.total === "number" ? data.total : data.content.length);
+      setTotal(
+        typeof data.total === "number" ? data.total : data.content.length,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -120,6 +130,17 @@ export default function AdminContentPage() {
       setPage(1);
     }
   }, [userIdParam]);
+
+  useEffect(() => {
+    if (searchParams.get("create") !== "1") return;
+    setCreating(true);
+    setEditing(null);
+    const p = searchParams.get("pattern");
+    const f = searchParams.get("format");
+    if (p) setPendingPatternSlug(p);
+    if (f) setPendingFormatSlug(f);
+    router.replace("/admin/content", { scroll: false });
+  }, [searchParams, router]);
 
   useEffect(() => {
     void loadContent();
@@ -207,14 +228,22 @@ export default function AdminContentPage() {
             CRUD for posts linked to users. Metrics drive analytics.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          disabled={users.length === 0}
-          className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-white disabled:opacity-40"
-        >
-          Add content
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/admin/patterns"
+            className="text-sm font-medium text-sky-400 hover:text-sky-300"
+          >
+            Pattern library
+          </Link>
+          <button
+            type="button"
+            onClick={openCreate}
+            disabled={users.length === 0}
+            className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-white disabled:opacity-40"
+          >
+            Add content
+          </button>
+        </div>
       </div>
 
       <ConfirmDeleteModal
@@ -346,7 +375,9 @@ export default function AdminContentPage() {
                   <dt>Saves</dt>
                   <dd className="text-right">{pageMetricTotals.saves}</dd>
                   <dt>Follower Δ</dt>
-                  <dd className="text-right">{pageMetricTotals.followerGain}</dd>
+                  <dd className="text-right">
+                    {pageMetricTotals.followerGain}
+                  </dd>
                 </dl>
               </div>
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-3">
@@ -388,98 +419,107 @@ export default function AdminContentPage() {
         )}
 
         <div className="overflow-x-auto">
-        <table className="w-full min-w-[56rem] text-left text-sm">
-          <thead>
-            <tr className="border-b border-zinc-800 text-zinc-500">
-              <th className="px-4 py-3 font-medium">When</th>
-              <th className="px-4 py-3 font-medium">User</th>
-              <th className="px-4 py-3 font-medium">Platform</th>
-              <th className="px-4 py-3 font-medium">Job</th>
-              <th className="px-4 py-3 font-medium">Topic</th>
-              <th className="px-4 py-3 font-medium">Preview</th>
-              <th className="px-4 py-3 font-medium text-right">Impr.</th>
-              <th className="px-4 py-3 font-medium text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-zinc-500">
-                  Loading…
-                </td>
+          <table className="w-full min-w-[56rem] text-left text-sm">
+            <thead>
+              <tr className="border-b border-zinc-800 text-zinc-500">
+                <th className="px-4 py-3 font-medium">When</th>
+                <th className="px-4 py-3 font-medium">User</th>
+                <th className="px-4 py-3 font-medium">Platform</th>
+                <th className="px-4 py-3 font-medium">Job</th>
+                <th className="px-4 py-3 font-medium">Topic</th>
+                <th className="px-4 py-3 font-medium">Preview</th>
+                <th className="px-4 py-3 font-medium text-right">Impr.</th>
+                <th className="px-4 py-3 font-medium text-right">Actions</th>
               </tr>
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-zinc-500">
-                  No content. Create a user first, then add content.
-                </td>
-              </tr>
-            ) : (
-              items.map((c) => (
-                <tr
-                  key={c.id}
-                  className="border-b border-zinc-800/80 last:border-0"
-                >
-                  <td className="whitespace-nowrap px-4 py-3 text-zinc-400">
-                    {new Date(c.date).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-300">
-                    {c.user?.name ? (
-                      <Link
-                        href={`/admin/users/${c.userId}`}
-                        className="hover:text-sky-400"
-                      >
-                        {c.user.name}
-                      </Link>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-400">
-                    {c.platform ?? "—"}
-                  </td>
-                  <td className="max-w-[7rem] truncate px-4 py-3 text-zinc-400" title={c.primary_job}>
-                    {c.primary_job ?? "—"}
-                  </td>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
                   <td
-                    className="max-w-[9rem] truncate px-4 py-3 text-zinc-400"
-                    title={c.topic_domain}
+                    colSpan={8}
+                    className="px-4 py-8 text-center text-zinc-500"
                   >
-                    {c.topic_domain ? humanizeEnum(c.topic_domain) : "—"}
-                  </td>
-                  <td className="max-w-xs truncate px-4 py-3 text-zinc-400">
-                    {c.text}
-                  </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-zinc-400">
-                    {c.impressions ?? 0}
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <Link
-                      href={`/admin/content/${c.id}`}
-                      className="mr-2 text-zinc-400 hover:text-zinc-200"
-                    >
-                      View
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(c)}
-                      className="mr-2 text-sky-400 hover:text-sky-300"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(c)}
-                      className="text-red-400 hover:text-red-300"
-                    >
-                      Delete
-                    </button>
+                    Loading…
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-4 py-8 text-center text-zinc-500"
+                  >
+                    No content. Create a user first, then add content.
+                  </td>
+                </tr>
+              ) : (
+                items.map((c) => (
+                  <tr
+                    key={c.id}
+                    className="border-b border-zinc-800/80 last:border-0"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 text-zinc-400">
+                      {new Date(c.date).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-300">
+                      {c.user?.name ? (
+                        <Link
+                          href={`/admin/users/${c.userId}`}
+                          className="hover:text-sky-400"
+                        >
+                          {c.user.name}
+                        </Link>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-400">
+                      {c.platform ?? "—"}
+                    </td>
+                    <td
+                      className="max-w-[7rem] truncate px-4 py-3 text-zinc-400"
+                      title={c.primary_job}
+                    >
+                      {c.primary_job ?? "—"}
+                    </td>
+                    <td
+                      className="max-w-[9rem] truncate px-4 py-3 text-zinc-400"
+                      title={c.topic_domain}
+                    >
+                      {c.topic_domain ? humanizeEnum(c.topic_domain) : "—"}
+                    </td>
+                    <td className="max-w-xs truncate px-4 py-3 text-zinc-400">
+                      {c.text}
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums text-zinc-400">
+                      {c.impressions ?? 0}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <Link
+                        href={`/admin/content/${c.id}`}
+                        className="mr-2 text-zinc-400 hover:text-zinc-200"
+                      >
+                        View
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(c)}
+                        className="mr-2 text-sky-400 hover:text-sky-300"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(c)}
+                        className="text-red-400 hover:text-red-300"
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
 
         <div className="flex flex-col gap-3 border-t border-zinc-800 px-4 py-3 text-sm text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
@@ -519,6 +559,12 @@ export default function AdminContentPage() {
         users={users}
         onClose={closeModal}
         onSaved={loadContent}
+        initialPatternSlug={pendingPatternSlug}
+        initialFormatSlug={pendingFormatSlug}
+        onInitialApplyConsumed={() => {
+          setPendingPatternSlug(null);
+          setPendingFormatSlug(null);
+        }}
       />
     </div>
   );

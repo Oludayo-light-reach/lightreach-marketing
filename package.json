@@ -7,25 +7,29 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed:content": "npx tsx scripts/seed-content-sample.ts",
-    "seed:content:mbr": "npx tsx scripts/seed-content-mbr.ts"
+    "seed:content": "npx tsx scripts/seed-content.ts",
+    "seed:content:mbr": "npx tsx scripts/seed-content-mbr.ts",
+    "seed:users": "npx tsx scripts/seed-users.ts"
   },
   "dependencies": {
     "date-fns": "^4.1.0",
     "lucide-react": "^1.7.0",
     "mongoose": "^9.3.3",
     "next": "16.2.1",
+    "nodemailer": "^8.0.4",
     "papaparse": "^5.5.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-icons": "^5.6.0",
     "recharts": "^3.8.1",
-    "sonner": "^2.0.7"
+    "sonner": "^2.0.7",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/mongoose": "^5.11.96",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.0",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
