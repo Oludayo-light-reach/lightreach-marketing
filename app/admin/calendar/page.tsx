@@ -90,9 +90,9 @@ export default function AdminCalendarPage() {
           Activity calendar
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          Monthly view of published posts in the system (actual content records).
-          Chips are colored by platform; multiple posts per day stack vertically.
-          For forward planning and reminders, use{" "}
+          Monthly view of published posts in the system (actual content
+          records). Chips are colored by platform; multiple posts per day stack
+          vertically. For forward planning and reminders, use{" "}
           <a
             href="/admin/content-planner"
             className="text-sky-400 hover:text-sky-300"
@@ -113,7 +113,7 @@ export default function AdminCalendarPage() {
           >
             ←
           </button>
-          <span className="min-w-[10rem] text-center text-sm font-medium text-zinc-200">
+          <span className="min-w-40 text-center text-sm font-medium text-zinc-200">
             {format(view, "MMMM yyyy")}
           </span>
           <button
@@ -175,19 +175,19 @@ export default function AdminCalendarPage() {
               return (
                 <div
                   key={key}
-                  className={`min-h-[120px] bg-zinc-950/90 p-1.5 ${
+                  className={`min-h-30 bg-zinc-950/90 p-1.5 ${
                     inMonth ? "" : "opacity-40"
                   }`}
                 >
                   <div className="mb-1 text-right text-xs tabular-nums text-zinc-500">
                     {format(day, "d")}
                   </div>
-                  <div className="flex max-h-[88px] flex-col gap-1 overflow-y-auto">
+                  <div className="flex max-h-22 flex-col gap-1 overflow-y-auto">
                     {dayItems.map((c) => (
                       <div
                         key={c.id}
                         title={`${c.user?.name ?? "User"} · ${c.text.slice(0, 120)}`}
-                        className={`truncate rounded border px-1.5 py-0.5 text-[10px] leading-tight ${chipClassForPlatform(c.platform)}`}
+                        className={`truncate rounded border px-1.5 py-0.5 text-[10px] leading-tight ${chipClassForPlatform(c.platform)} h-6`}
                       >
                         <span className="font-medium text-zinc-200">
                           {c.user?.name ?? "—"}

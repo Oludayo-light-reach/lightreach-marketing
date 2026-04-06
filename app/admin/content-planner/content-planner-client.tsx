@@ -5,11 +5,11 @@ import {
   csvRowToContentPlanRow,
   planPatternSlug,
 } from "@/lib/content-plan-csv";
-import { getPatternBySlug } from "@/lib/pattern-library";
 import { parseExcelBufferToRows } from "@/lib/excel-to-plan-rows";
+import { getPatternBySlug } from "@/lib/pattern-library";
 import { PLATFORMS } from "@/lib/platforms";
-import Papa from "papaparse";
 import Link from "next/link";
+import Papa from "papaparse";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -265,14 +265,17 @@ export default function ContentPlannerClient() {
         <p className="mt-1 max-w-3xl text-sm text-zinc-500">
           Upload a monthly <strong>CSV</strong> or <strong>Excel</strong> (
           <code className="text-zinc-500">.xlsx</code>,{" "}
-          <code className="text-zinc-500">.xls</code>) per teammate. Columns match
-          your calendar: Week, Day, Day name, Post #, Format, Platforms, Topic,
-          Hook / concept, Post template (pattern library slug), Caption angle,
-          Call to action — plus an optional <strong>date</strong> column (or
-          use <strong>Day</strong> as day-of-month for the selected month). Daily
-          reminder emails (nodemailer / SMTP) include today’s posts and
+          <code className="text-zinc-500">.xls</code>) per teammate. Columns
+          match your calendar: Week, Day, Day name, Post #, Format, Platforms,
+          Topic, Hook / concept, Post template (pattern library slug), Caption
+          angle, Call to action — plus an optional <strong>date</strong> column
+          (or use <strong>Day</strong> as day-of-month for the selected month).
+          Daily reminder emails (nodemailer / SMTP) include today’s posts and
           tomorrow’s preview. See{" "}
-          <Link href="/admin/patterns" className="text-sky-400 hover:text-sky-300">
+          <Link
+            href="/admin/patterns"
+            className="text-sky-400 hover:text-sky-300"
+          >
             Pattern library
           </Link>
           .
@@ -355,7 +358,7 @@ export default function ContentPlannerClient() {
         </button>
       </div>
 
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4">
+      {/* <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
           Reminder emails (nodemailer)
         </h2>
@@ -380,7 +383,7 @@ export default function ContentPlannerClient() {
         >
           {cronTesting ? "Running…" : "Run reminder job now (test)"}
         </button>
-      </div>
+      </div> */}
 
       {loading ? (
         <p className="text-sm text-zinc-500">Loading…</p>
@@ -394,7 +397,9 @@ export default function ContentPlannerClient() {
                 </th>
                 <th className="px-2 py-2 font-medium text-zinc-500">Wk</th>
                 <th className="px-2 py-2 font-medium text-zinc-500">Day</th>
-                <th className="px-2 py-2 font-medium text-zinc-500">Day name</th>
+                <th className="px-2 py-2 font-medium text-zinc-500">
+                  Day name
+                </th>
                 <th className="px-2 py-2 font-medium text-zinc-500">#</th>
                 <th className="px-2 py-2 font-medium text-zinc-500">Format</th>
                 <th className="px-2 py-2 font-medium text-zinc-500">
@@ -462,7 +467,7 @@ export default function ContentPlannerClient() {
                             <span className="text-zinc-600"> ({slug})</span>
                           </span>
                         ) : (
-                          slug ?? "—"
+                          (slug ?? "—")
                         )}
                       </td>
                       <td className="max-w-[8rem] truncate px-2 py-1.5 text-zinc-400">

@@ -780,6 +780,15 @@ export function getPatternBySlug(slug: string): LrPattern | undefined {
   return LR_PATTERNS.find((p) => p.slug === slug);
 }
 
+/** Resolve library pattern from stored `primary_format_mechanic` on content. */
+export function getPatternByPrimaryFormatMechanic(
+  primaryFormatMechanic: string | undefined,
+): LrPattern | undefined {
+  if (!primaryFormatMechanic?.trim()) return undefined;
+  const mec = primaryFormatMechanic.trim();
+  return LR_PATTERNS.find((p) => p.primaryFormatMechanic === mec);
+}
+
 export function getLrFormatEntryBySlug(
   slug: string,
 ): LrFormatEntry | undefined {
